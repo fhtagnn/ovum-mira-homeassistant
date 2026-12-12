@@ -20,6 +20,8 @@ jobs:
             requirements: requirements-test-2026.10.txt
           - home-assistant: "2026.11"
             requirements: requirements-test.txt
+          - home-assistant: "2026.12.2"
+            requirements: requirements-test-2026.12.txt
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
