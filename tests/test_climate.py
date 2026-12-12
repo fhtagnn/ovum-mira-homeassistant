@@ -1,7 +1,8 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
-from homeassistant.components.climate import ClimateEntity, HVACMode
+from homeassistant.components.climate import HVACMode
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 
 from custom_components.ovum_mira.climate import HeatingCircuitClimate, async_setup_entry
 
@@ -53,7 +54,7 @@ def test_climate_uses_supported_temperature_api():
     """Use native names on 2026.11 without breaking the 2026.10 baseline."""
     class_attributes = vars(HeatingCircuitClimate)
 
-    if hasattr(ClimateEntity, "native_temperature_unit"):
+    if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 11):
         assert "_attr_native_temperature_unit" in class_attributes
         assert "native_current_temperature" in class_attributes
         assert "native_target_temperature" in class_attributes
