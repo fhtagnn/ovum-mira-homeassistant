@@ -1,0 +1,20 @@
+name: Temporary beta release
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/temporary-beta-release.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 52587960425056115950c1f1fcddd21c1c404fee
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -c 'import json; assert json.load(open("custom_components/ovum_mira/manifest.json"))["version"] == "0.2.1-beta.2"'
+          gh release create 0.2.1-beta.2 --target 52587960425056115950c1f1fcddd21c1c404fee --prerelease --latest=false --title "0.2.1-beta.2" --notes "HA 2026.12.2 compatibility beta. Corrects diagnostic version mismatch in beta.1. All four HA test environments and HACS/Hassfest passed on the tagged commit. Real-device validation pending."
