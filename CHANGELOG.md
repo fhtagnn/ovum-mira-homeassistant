@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1-beta.2 - 2026-12-12
+
+### Fixed
+- Synchronize diagnostic and manifest versions and keep the release consistency test independent of a hard-coded version.
+
 ## 0.2.1-beta.1 - 2026-12-12
 
 ### Changed
