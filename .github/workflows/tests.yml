@@ -16,6 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - home-assistant: "2026.10.0"
+            requirements: requirements-test-2026.10-min.txt
           - home-assistant: "2026.10"
             requirements: requirements-test-2026.10.txt
           - home-assistant: "2026.11"
