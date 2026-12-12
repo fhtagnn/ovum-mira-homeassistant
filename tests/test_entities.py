@@ -1,8 +1,8 @@
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
-from homeassistant.components.water_heater import STATE_HEAT_PUMP, WaterHeaterEntity
-from homeassistant.const import STATE_OFF
+from homeassistant.components.water_heater import STATE_HEAT_PUMP
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION, STATE_OFF
 
 from custom_components.ovum_mira.const import DOMAIN
 from custom_components.ovum_mira.entity import OvumMiraEntity, OvumWpmEntity
@@ -187,7 +187,7 @@ def test_water_heater_uses_supported_temperature_api():
     """Use native names on 2026.11 without breaking the 2026.10 baseline."""
     class_attributes = vars(OvumHotWater)
 
-    if hasattr(WaterHeaterEntity, "native_temperature_unit"):
+    if (MAJOR_VERSION, MINOR_VERSION) >= (2026, 11):
         assert "_attr_native_temperature_unit" in class_attributes
         assert "native_current_temperature" in class_attributes
         assert "native_target_temperature" in class_attributes
