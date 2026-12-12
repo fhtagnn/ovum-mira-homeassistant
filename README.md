@@ -27,7 +27,7 @@ The integration can change heat-pump settings. Review your installation and cont
 - HSM Unit ID 110
 - One WPM unit, Unit ID 111
 
-The central Home Assistant Modbus connection path is covered by automated tests against Home Assistant 2026.10 and 2026.11. Real-device validation of this transport change is still pending; the preceding direct-connection implementation was validated on Home Assistant 2026.8.x with the MIRA environment above.
+The automated compatibility matrix targets Home Assistant 2026.10.4, 2026.11.0 and 2026.12.2, including the central Modbus connection path. Home Assistant 2026.12.2 is the primary target for this update; use a security-supported Home Assistant release. Real-device validation of this transport change is still pending; the preceding direct-connection implementation was validated on Home Assistant 2026.8.x with the MIRA environment above.
 
 Other compatible MIRA 1.1.x systems may work, but should be treated as unverified until reported by users. Multiple WPM units and WPM Unit IDs other than 111 are supported by the configuration but have not been tested on real hardware.
 
