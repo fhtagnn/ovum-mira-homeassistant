@@ -23,15 +23,22 @@ def _coordinator(system, *, available=True):
     )
 
 
+def _device_info_value(info, key):
+    """Read legacy mappings or the new HA DeviceInfo dataclass."""
+    if hasattr(info, key):
+        return getattr(info, key)
+    return info[key]
+
+
 def test_base_entity_identity_device_info_and_availability():
     coordinator = _coordinator(SimpleNamespace(wpms=[]))
     entity = OvumMiraEntity(coordinator, "entry-id", "outside_temperature")
 
     assert entity.unique_id == "entry-id_outside_temperature"
     assert entity.suggested_object_id == "ovum_outdoor_temperature"
-    assert entity.device_info["identifiers"] == {(DOMAIN, "entry-id")}
-    assert entity.device_info["manufacturer"] == "OVUM"
-    assert entity.device_info["model"] == "MIRA"
+    assert _device_info_value(entity.device_info, "identifiers") == {(DOMAIN, "entry-id")}
+    assert _device_info_value(entity.device_info, "manufacturer") == "OVUM"
+    assert _device_info_value(entity.device_info, "model") == "MIRA"
     assert entity.available is True
 
     coordinator.last_update_success = False
@@ -48,10 +55,10 @@ def test_wpm_entity_uses_child_device_and_controller_name():
 
     assert entity.unique_id == "entry-id_wpm_111_electrical_power"
     assert entity.suggested_object_id == "ovum_wpm_1_electrical_power"
-    assert entity.device_info["identifiers"] == {(DOMAIN, "entry-id_wpm_111")}
-    assert entity.device_info["via_device"] == (DOMAIN, "entry-id")
-    assert entity.device_info["name"] == "AC312P"
-    assert entity.device_info["model"] == "MIRA WPM"
+    assert _device_info_value(entity.device_info, "identifiers") == {(DOMAIN, "entry-id_wpm_111")}
+    assert _device_info_value(entity.device_info, "via_device") == (DOMAIN, "entry-id")
+    assert _device_info_value(entity.device_info, "name") == "AC312P"
+    assert _device_info_value(entity.device_info, "model") == "MIRA WPM"
 
 
 async def test_hot_water_switch_reads_writes_and_refreshes():
