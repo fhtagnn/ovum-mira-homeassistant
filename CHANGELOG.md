@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+- Use Home Assistant 2026.11's native climate and water-heater temperature API while retaining compatibility with Home Assistant 2026.10.
+- Test every change against Home Assistant 2026.10.4, 2026.11.0 and 2026.12.2, including their matching shared Modbus connection versions.
+- Use Home Assistant's official `pytest-homeassistant` package for the 2026.11 and 2026.12 test environments.
+
 ## 0.2.0 - 2026-10-08
 
 ### Added
