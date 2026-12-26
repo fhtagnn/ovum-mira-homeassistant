@@ -11,7 +11,7 @@
 
 Community Home Assistant integration for OVUM heat pumps using the MIRA controller and Modbus TCP.
 
-> **Release status:** `0.2.0` is the current stable release. Real-device validation currently covers the tested environment listed below.
+> **Release status:** `0.2.1` is the current stable release. Real-device validation covers Home Assistant 2026.12.2 and the MIRA environment listed below.
 
 ## Disclaimer
 
@@ -21,13 +21,13 @@ The integration can change heat-pump settings. Review your installation and cont
 
 ## Compatibility and tested environment
 
-- Home Assistant 2026.10.0 or newer
+- Home Assistant 2026.12.2 or newer
 - MIRA 1.1.6
 - Modbus TCP
 - HSM Unit ID 110
 - One WPM unit, Unit ID 111
 
-The automated compatibility matrix targets Home Assistant 2026.10.4, 2026.11.0 and 2026.12.2, including the central Modbus connection path. Home Assistant 2026.12.2 is the primary target for this update; use a security-supported Home Assistant release. Real-device validation of this transport change is still pending; the preceding direct-connection implementation was validated on Home Assistant 2026.8.x with the MIRA environment above.
+The automated regression matrix covers Home Assistant 2026.10.0, 2026.10.4, 2026.11.0 and 2026.12.2, including the central Modbus connection path. The older environments are retained for regression checks; the minimum supported version is Home Assistant 2026.12.2. Extended real-device testing on Home Assistant 2026.12.2 passed restart, integration reload, parameter writes, diagnostics download, existing automations and log review. Deliberate Modbus disconnection and automatic recovery remain unverified on the real device.
 
 Other compatible MIRA 1.1.x systems may work, but should be treated as unverified until reported by users. Multiple WPM units and WPM Unit IDs other than 111 are supported by the configuration but have not been tested on real hardware.
 

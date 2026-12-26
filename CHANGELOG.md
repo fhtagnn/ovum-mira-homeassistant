@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1 - 2026-12-26
+
+### Changed
+- Promote 0.2.1-beta.2 to stable without functional changes.
+- Set the minimum supported Home Assistant version to 2026.12.2.
+- Pin known-compatible Bluetooth test dependencies for CI only.
+
+### Validation
+- Extended real-device testing on HA 2026.12.2: restart, reload, writes, diagnostics, automations and log review passed.
+- Deliberate Modbus disconnection and automatic recovery remain unverified on the real device.
+
 ## 0.2.1-beta.2 - 2026-12-12
 
 ### Fixed
