@@ -1,0 +1,112 @@
+name: Temporary release cleanup 0.2.1
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/temporary-release-cleanup.yml']
+
+concurrency:
+  group: ovum-stable-release-cleanup-0.2.1
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    if: github.repository == 'fhtagnn/ovum-mira-homeassistant' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_RELEASE_SHA: b8eaef08e29b12737ed4a9a68c004cfec899975e
+      EXPECTED_MAIN_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Verify published release and unchanged main
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_MAIN_SHA"
+          test -z "$(git status --porcelain)"
+          git fetch origin refs/heads/main:refs/remotes/origin/main refs/tags/0.2.1:refs/tags/0.2.1
+          test "$(git rev-parse origin/main)" = "$EXPECTED_MAIN_SHA"
+          test "$(git rev-parse 'refs/tags/0.2.1^{commit}')" = "$EXPECTED_RELEASE_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$EXPECTED_MAIN_SHA $EXPECTED_RELEASE_SHA"
+          test "$(git diff --name-status "$EXPECTED_RELEASE_SHA" HEAD)" = $'A\t.github/workflows/temporary-release-cleanup.yml'
+          gh release view 0.2.1 --json tagName,isDraft,isPrerelease > "$RUNNER_TEMP/ovum-cleanup-release.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          release = json.loads((Path(os.environ["RUNNER_TEMP"]) / "ovum-cleanup-release.json").read_text())
+          assert release["tagName"] == "0.2.1"
+          assert not release["isDraft"] and not release["isPrerelease"]
+          PY
+
+      - name: Remove only temporary release workflows and the merged release branch
+        run: |
+          set -euo pipefail
+          branch_sha="$(git ls-remote --heads origin refs/heads/release/0.2.1 | cut -f1)"
+          delete_branch=false
+          if [ -n "$branch_sha" ]; then
+            if [ "$branch_sha" != "$EXPECTED_RELEASE_SHA" ]; then
+              echo 'Release branch has new changes; stopping without cleanup.'
+              exit 1
+            fi
+            delete_branch=true
+          fi
+
+          git rm -- .github/workflows/temporary-beta-release.yml .github/workflows/temporary-stable-release.yml .github/workflows/temporary-release-cleanup.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Remove temporary 0.2.1 publication workflows'
+          CLEANUP_SHA="$(git rev-parse HEAD)"
+          export CLEANUP_SHA
+
+          # Validate the remote OIDs advertised for this exact atomic push.
+          # The Git server rejects any later ref change; no force option is used.
+          hook_file="$(git rev-parse --git-path hooks/pre-push)"
+          test ! -e "$hook_file"
+          cat > "$hook_file" <<'HOOK'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          while read -r local_ref local_sha remote_ref remote_sha; do
+            case "$remote_ref" in
+              refs/heads/main)
+                test "$remote_sha" = "$EXPECTED_MAIN_SHA"
+                test "$local_sha" = "$CLEANUP_SHA"
+                ;;
+              refs/heads/release/0.2.1)
+                test "$remote_sha" = "$EXPECTED_RELEASE_SHA"
+                test "$local_sha" = '0000000000000000000000000000000000000000'
+                ;;
+              *)
+                echo "Unexpected ref in cleanup push: $remote_ref" >&2
+                exit 1
+                ;;
+            esac
+          done
+          HOOK
+          chmod 700 "$hook_file"
+
+          push_specs=("HEAD:refs/heads/main")
+          if [ "$delete_branch" = true ]; then
+            push_specs+=(":refs/heads/release/0.2.1")
+          fi
+          git push --atomic origin "${push_specs[@]}"
+
+          {
+            echo 'Removed the three temporary release workflow files from main.'
+            echo "Published commit preserved: $EXPECTED_RELEASE_SHA"
+            echo "Cleanup commit: $CLEANUP_SHA"
+            if [ "$delete_branch" = true ]; then
+              echo 'Deleted release/0.2.1 after verifying its published tip.'
+            else
+              echo 'release/0.2.1 was already absent.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
