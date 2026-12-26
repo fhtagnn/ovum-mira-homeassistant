@@ -91,12 +91,35 @@ jobs:
                   assert new in text, f"Unexpected README content: {old}"
           p.write_text(text)
           PY
+      - name: Align the release contract with the approved HA minimum
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("tests/test_release_contract.py")
+          text = p.read_text()
+          replacements = [
+              (
+                  "def test_shared_modbus_contract_requires_home_assistant_2026_10():",
+                  "def test_shared_modbus_and_supported_home_assistant_contract():",
+              ),
+              (
+                  'assert hacs["homeassistant"] == "2026.10.0"',
+                  'assert hacs["homeassistant"] == "2026.12.2"',
+              ),
+          ]
+          for old, new in replacements:
+              if old in text:
+                  text = text.replace(old, new, 1)
+              else:
+                  assert new in text, f"Unexpected release contract: {old}"
+          p.write_text(text)
+          PY
       - name: Commit candidate
         id: commit
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add custom_components/ovum_mira/manifest.json custom_components/ovum_mira/const.py hacs.json CHANGELOG.md README.md requirements-test-2026.10-min.txt requirements-test-2026.10.txt requirements-test.txt requirements-test-2026.12.txt
+          git add tests/test_release_contract.py custom_components/ovum_mira/manifest.json custom_components/ovum_mira/const.py hacs.json CHANGELOG.md README.md requirements-test-2026.10-min.txt requirements-test-2026.10.txt requirements-test.txt requirements-test-2026.12.txt
           if ! git diff --cached --quiet; then
             git commit -m 'Prepare stable 0.2.1 and restore reproducible CI'
           fi
