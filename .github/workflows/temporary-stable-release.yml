@@ -1,0 +1,272 @@
+name: Temporary stable release 0.2.1
+
+on:
+  push:
+    branches: ['release/0.2.1']
+    paths: ['.github/workflows/temporary-stable-release.yml']
+concurrency:
+  group: stable-release-0.2.1
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Prepare release metadata and test pins
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for name, key, value in [
+              ('custom_components/ovum_mira/manifest.json', 'version', '0.2.1'),
+              ('hacs.json', 'homeassistant', '2026.12.2'),
+          ]:
+              p = Path(name)
+              data = json.loads(p.read_text())
+              data[key] = value
+              p.write_text(json.dumps(data, indent=2) + '\n')
+          p = Path('custom_components/ovum_mira/const.py')
+          s = p.read_text()
+          assert 'INTEGRATION_VERSION = "0.2.1-beta.2"' in s or 'INTEGRATION_VERSION = "0.2.1"' in s
+          p.write_text(s.replace('INTEGRATION_VERSION = "0.2.1-beta.2"', 'INTEGRATION_VERSION = "0.2.1"'))
+          for name in ['requirements-test-2026.10-min.txt', 'requirements-test-2026.10.txt', 'requirements-test.txt', 'requirements-test-2026.12.txt']:
+              p = Path(name)
+              s = p.read_text()
+              for package, version in [('habluetooth', '7.3.0'), ('bluetooth-auto-recovery', '1.6.4')]:
+                  lines = [line for line in s.splitlines() if line.startswith(package + '==')]
+                  if lines:
+                      assert lines == [f'{package}=={version}']
+                  else:
+                      s = s.rstrip() + f'\n{package}=={version}\n'
+              p.write_text(s)
+          p = Path('CHANGELOG.md')
+          s = p.read_text()
+          assert s.startswith('# Changelog\n')
+          if '## 0.2.1 -' not in s:
+              entry = '\n'.join([
+                  '', '## 0.2.1 - 2026-12-26', '', '### Changed',
+                  '- Promote 0.2.1-beta.2 to stable without functional changes.',
+                  '- Set the minimum supported Home Assistant version to 2026.12.2.',
+                  '- Pin known-compatible Bluetooth test dependencies for CI only.', '',
+                  '### Validation',
+                  '- Extended real-device testing on HA 2026.12.2: restart, reload, writes, diagnostics, automations and log review passed.',
+                  '- Deliberate Modbus disconnection and automatic recovery remain unverified on the real device.', '',
+              ])
+              p.write_text(s.replace('# Changelog\n', '# Changelog\n' + entry, 1))
+          PY
+      - name: Update release status and acceptance documentation
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("README.md")
+          text = p.read_text()
+          replacements = [
+              (
+                  "> **Release status:** \x600.2.0\x60 is the current stable release. Real-device validation currently covers the tested environment listed below.",
+                  "> **Release status:** \x600.2.1\x60 is the current stable release. Real-device validation covers Home Assistant 2026.12.2 and the MIRA environment listed below.",
+              ),
+              (
+                  "- Home Assistant 2026.10.0 or newer",
+                  "- Home Assistant 2026.12.2 or newer",
+              ),
+              (
+                  "The automated compatibility matrix targets Home Assistant 2026.10.4, 2026.11.0 and 2026.12.2, including the central Modbus connection path. Home Assistant 2026.12.2 is the primary target for this update; use a security-supported Home Assistant release. Real-device validation of this transport change is still pending; the preceding direct-connection implementation was validated on Home Assistant 2026.8.x with the MIRA environment above.",
+                  "The automated regression matrix covers Home Assistant 2026.10.0, 2026.10.4, 2026.11.0 and 2026.12.2, including the central Modbus connection path. The older environments are retained for regression checks; the minimum supported version is Home Assistant 2026.12.2. Extended real-device testing on Home Assistant 2026.12.2 passed restart, integration reload, parameter writes, diagnostics download, existing automations and log review. Deliberate Modbus disconnection and automatic recovery remain unverified on the real device.",
+              ),
+          ]
+          for old, new in replacements:
+              if old in text:
+                  text = text.replace(old, new, 1)
+              else:
+                  assert new in text, f"Unexpected README content: {old}"
+          p.write_text(text)
+          PY
+      - name: Commit candidate
+        id: commit
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add custom_components/ovum_mira/manifest.json custom_components/ovum_mira/const.py hacs.json CHANGELOG.md README.md requirements-test-2026.10-min.txt requirements-test-2026.10.txt requirements-test.txt requirements-test-2026.12.txt
+          if ! git diff --cached --quiet; then
+            git commit -m 'Prepare stable 0.2.1 and restore reproducible CI'
+          fi
+          git push origin HEAD:refs/heads/release/0.2.1
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  tests:
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ha: '2026.10.0'
+            requirements: requirements-test-2026.10-min.txt
+          - ha: '2026.10.4'
+            requirements: requirements-test-2026.10.txt
+          - ha: '2026.11.0'
+            requirements: requirements-test.txt
+          - ha: '2026.12.2'
+            requirements: requirements-test-2026.12.txt
+    name: Tests (${{ matrix.ha }})
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: ${{ matrix.requirements }}
+      - run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r "${{ matrix.requirements }}"
+          python -m compileall -q custom_components/ovum_mira
+          python -m pytest -q --cov=custom_components.ovum_mira --cov-report=term-missing
+          ruff check .
+  hassfest:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: home-assistant/actions/hassfest@master
+  hacs:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: hacs/action@main
+        env:
+          REPOSITORY_REF: ${{ needs.prepare.outputs.sha }}
+        with:
+          category: integration
+  publish:
+    needs: [prepare, tests, hassfest, hacs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+      - name: Promote the validated commit and recheck main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          git fetch origin main release/0.2.1
+          current_main="$(git rev-parse origin/main)"
+          if [ "$current_main" != '94fb3ab27641e5ad047dc31dd47edcfc5404a17c' ] && [ "$current_main" != "$RELEASE_SHA" ]; then
+            echo 'Main changed since the approved release base; stopping.'
+            exit 1
+          fi
+          test "$(git rev-parse origin/release/0.2.1)" = "$RELEASE_SHA"
+          python - <<'PY'
+          import ast
+          import json
+          from pathlib import Path
+          assert json.loads(Path("custom_components/ovum_mira/manifest.json").read_text())["version"] == "0.2.1"
+          module = ast.parse(Path("custom_components/ovum_mira/const.py").read_text())
+          versions = [
+              ast.literal_eval(node.value)
+              for node in module.body
+              if isinstance(node, ast.Assign)
+              and any(isinstance(target, ast.Name) and target.id == "INTEGRATION_VERSION" for target in node.targets)
+          ]
+          assert versions == ["0.2.1"]
+          PY
+          if git ls-remote --exit-code origin 'refs/tags/0.2.1' >/dev/null 2>&1; then
+            git fetch origin 'refs/tags/0.2.1:refs/tags/0.2.1'
+            test "$(git rev-parse 'refs/tags/0.2.1^{commit}')" = "$RELEASE_SHA"
+          fi
+          git push origin "$RELEASE_SHA:refs/heads/main"
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+          import time
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          sha = os.environ["RELEASE_SHA"]
+
+          def gh(*args):
+              return subprocess.check_output(["gh", *args], text=True)
+
+          def runs(workflow):
+              query = f"repos/{repo}/actions/workflows/{workflow}/runs?event=workflow_dispatch&head_sha={sha}&per_page=100"
+              return json.loads(gh("api", query))["workflow_runs"]
+
+          pending = {}
+          for workflow in ("tests.yml", "validate.yml"):
+              previous_ids = {run["id"] for run in runs(workflow)}
+              gh("workflow", "run", workflow, "--ref", "main")
+              pending[workflow] = {"previous_ids": previous_ids, "run_id": None}
+
+          deadline = time.monotonic() + 1200
+          while pending:
+              if time.monotonic() > deadline:
+                  raise SystemExit("Timed out waiting for the main-branch validation workflows.")
+              for workflow, state in list(pending.items()):
+                  candidates = [
+                      run for run in runs(workflow)
+                      if run["id"] not in state["previous_ids"]
+                      and run["head_sha"] == sha
+                      and run["head_branch"] == "main"
+                  ]
+                  if state["run_id"] is None and candidates:
+                      state["run_id"] = min(run["id"] for run in candidates)
+                      print(f"Waiting for {workflow}: run {state['run_id']}", flush=True)
+                  run = next((run for run in candidates if run["id"] == state["run_id"]), None)
+                  if run is None or run["status"] != "completed":
+                      continue
+                  if run["conclusion"] != "success":
+                      raise SystemExit(f"{workflow} did not pass: {run['html_url']} ({run['conclusion']})")
+                  print(f"Passed: {run['html_url']}", flush=True)
+                  del pending[workflow]
+              if pending:
+                  time.sleep(15)
+          PY
+      - name: Publish the stable release from the verified tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin main release/0.2.1
+          test "$(git rev-parse origin/main)" = "$RELEASE_SHA"
+          test "$(git rev-parse origin/release/0.2.1)" = "$RELEASE_SHA"
+          if git ls-remote --exit-code origin 'refs/tags/0.2.1' >/dev/null 2>&1; then
+            git fetch origin 'refs/tags/0.2.1:refs/tags/0.2.1'
+            test "$(git rev-parse 'refs/tags/0.2.1^{commit}')" = "$RELEASE_SHA"
+          else
+            git push --atomic origin "$RELEASE_SHA:refs/heads/main" "$RELEASE_SHA:refs/tags/0.2.1"
+          fi
+          if gh release view 0.2.1 --json isDraft,isPrerelease > "$RUNNER_TEMP/ovum-release.json"; then
+            python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          release = json.loads((Path(os.environ["RUNNER_TEMP"]) / "ovum-release.json").read_text())
+          assert not release["isDraft"] and not release["isPrerelease"]
+          PY
+          else
+            gh release create 0.2.1 --verify-tag --latest --title '0.2.1' --notes 'Stable promotion of 0.2.1-beta.2. Home Assistant 2026.12.2 minimum. All four automated HA test environments, HACS and Hassfest passed on the release candidate and again on main. Extended real-device validation passed; deliberate Modbus disconnect/recovery remains unverified.'
+          fi
